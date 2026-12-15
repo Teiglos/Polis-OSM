@@ -599,6 +599,8 @@ body.mission-on #toastWrap{top:172px}.mhCell b{font-size:12.5px}.modalBox{paddin
     <p>Здания, улицы, парки и вода загружаются через <b>Overpass</b> (зеркала, GET/POST) с резервом на <b>OSM API /map</b>. Высоты — из <kbd>height</kbd>/<kbd>building:levels</kbd>, крыши — из <kbd>roof:shape</kbd>, цвет — из <kbd>building:colour</kbd>. Без сети работает процедурный квартал.</p>
     <h4>Движение и скорости</h4>
     <p>Слайдер <b>«Сторона движения»</b> переключает левостороннее и правостороннее движение: полосы, тротуары, фонари и светофоры перестраиваются сразу. <kbd>Shift</kbd> ускоряет ровно <b>в 2 раза</b> — в прогулке, полёте и в заданиях. Автомобиль быстрее человека в 2.4 раза, автобус медленнее автомобиля в 1.5 раза. Самолёт вдвое быстрее птицы, вертолёт умеет висеть на месте.</p>
+    <h4>Остановки</h4>
+    <p>Павильоны развёрнуты открытой стороной к дороге: скамейка и табло смотрят на проезжую часть, глухая стенка — во двор тротуара. Автобус подъезжает и открывает двери точно у входа под навес.</p>
     <h4>Время</h4>
     <p>По умолчанию — полдень. Кнопки <b>«Текущее время»</b> и <b>«Время карты»</b> выставляют время устройства или местное солнечное время в точке карты; тумблер авто-синхронизации держит его живым.</p>
     <h4>Задания</h4>
@@ -623,7 +625,7 @@ body.mission-on #toastWrap{top:172px}.mhCell b{font-size:12.5px}.modalBox{paddin
 <div id="loader">
   <svg class="mark"><use href="#i-logo"/></svg><h2>ПОЛИС // OSM</h2><div class="sub">живой 3D-город</div>
   <div id="loadTrack"><div id="loadBar"></div></div><div id="loadStage">инициализация рендера…</div>
-  <div class="tip">Совет: слайдер <b>«Сторона движения»</b> меняет правила улиц на глазах</div>
+  <div class="tip">Совет: павильоны остановок смотрят <b>открытой стороной к дороге</b></div>
   <svg class="sky" viewBox="0 0 800 120" preserveAspectRatio="xMidYMax slice"><g fill="#101c33">
     <rect x="20" y="40" width="44" height="80" style="animation-delay:.05s"/><rect x="80" y="18" width="34" height="102" style="animation-delay:.15s"/><rect x="130" y="56" width="50" height="64" style="animation-delay:.25s"/><rect x="196" y="28" width="30" height="92" style="animation-delay:.1s"/><rect x="242" y="62" width="44" height="58" style="animation-delay:.35s"/><rect x="302" y="10" width="38" height="110" style="animation-delay:.2s"/><rect x="356" y="46" width="30" height="74" style="animation-delay:.4s"/><rect x="402" y="26" width="54" height="94" style="animation-delay:.12s"/><rect x="472" y="58" width="32" height="62" style="animation-delay:.3s"/><rect x="520" y="8" width="42" height="112" style="animation-delay:.08s"/><rect x="578" y="42" width="36" height="78" style="animation-delay:.28s"/><rect x="630" y="22" width="50" height="98" style="animation-delay:.18s"/><rect x="696" y="60" width="34" height="60" style="animation-delay:.38s"/><rect x="746" y="34" width="40" height="86" style="animation-delay:.16s"/></g>
     <g fill="#ffb454" opacity=".8"><rect x="92" y="32" width="5" height="6"/><rect x="314" y="24" width="5" height="6"/><rect x="534" y="22" width="5" height="6"/><rect x="646" y="36" width="5" height="6"/></g></svg>
@@ -970,6 +972,7 @@ function makeAgentGeos(){
  const sg=new THREE.BoxGeometry(1.7,.36,.06);sg.translate(0,F+H-.34,L/2+.04);busSignGeo=mergeParts([sg]);
  const bh=[];for(const sx of[-.88,.88]){const p=new THREE.BoxGeometry(.42,.22,.06);p.translate(sx,F+.62,L/2+.04);bh.push(p);}busHeadGeo=mergeParts(bh);
  const bt=[];for(const sx of[-.95,.95]){const p=new THREE.BoxGeometry(.36,.24,.06);p.translate(sx,F+.72,-L/2-.04);bt.push(p);}busTailGeo=mergeParts(bt);
+ /* павильон: глухая стенка на local -X, вход и табло на local +X, длина вдоль local Z */
  const struct=new THREE.Color('#2b3646'),roofC=new THREE.Color('#3b4a5c'),bench=new THREE.Color('#4d5a68'),sp=[];
  const roof=new THREE.BoxGeometry(1.8,.12,3.6);roof.translate(0,2.62,0);sp.push(prepGeo(roof,roofC));
  const back=new THREE.BoxGeometry(.08,1.75,3.6);back.translate(-.85,1.72,0);sp.push(prepGeo(back,new THREE.Color('#22303f')));
@@ -1379,7 +1382,9 @@ function buildShelters(){
  const cap=QUALITY[settings.quality].stops,parts=[],signParts=[],raw=[];
  for(let ri=0;ri<drivePaths.length;ri++){const p=drivePaths[ri];if(!p.stops.length)continue;
   for(const sd of p.stops){if(stopCount>=cap)break;const s=samplePath(p,sd);
-   for(const side of[1,-1]){const off=(p.w/2+2.4)*side,nx=s.tz,nz=-s.tx,x=s.x+nx*off,z=s.z+nz*off,yaw=Math.atan2(s.tx*side,s.tz*side);
+   for(const side of[1,-1]){const off=(p.w/2+2.4)*side,nx=s.tz,nz=-s.tx,x=s.x+nx*off,z=s.z+nz*off;
+    /* разворот на 180°: вход, скамейка и табло обращены к дороге, глухая стенка — от неё */
+    const yaw=Math.atan2(s.tx*side,s.tz*side)+Math.PI;
     tmpQ.setFromAxisAngle(tmpV.set(0,1,0),yaw);tmpV2.set(x,Y_WALK,z);tmpS.set(1,1,1);tmpM.compose(tmpV2,tmpQ,tmpS);
     const g=shelterGeo.clone();g.applyMatrix4(tmpM);parts.push(g);
     const sg=shelterSignGeo.clone();sg.applyMatrix4(tmpM);signParts.push(sg);
